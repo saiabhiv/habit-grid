@@ -127,11 +127,14 @@
       justify-content: space-between;
       align-items: center;
       margin-bottom: 12px;
+      gap: 8px;
     }
     .title-group {
       display: flex;
       align-items: center;
       gap: 8px;
+      flex: 1;
+      min-width: 0;
     }
     .color-dot {
       width: 12px;
@@ -140,10 +143,26 @@
       border: none;
       cursor: pointer;
       padding: 0;
+      flex-shrink: 0;
     }
     .card-title {
       font-size: 16px;
       font-weight: 600;
+      cursor: pointer;
+      border-bottom: 1px dashed transparent;
+    }
+    .card-title:hover {
+      border-bottom-color: var(--muted);
+    }
+    .rename-input {
+      font-size: 15px;
+      font-weight: 600;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid #58a6ff;
+      border-radius: 4px;
+      padding: 2px 6px;
+      width: 100%;
     }
     .delete-btn {
       background: none;
@@ -316,6 +335,25 @@
       return streak;
     }
 
+    function getBestStreak(dates) {
+      if (dates.length === 0) return 0;
+      const sorted = [...new Set(dates)].sort();
+      let best = 1;
+      let current = 1;
+
+      for (let i = 1; i < sorted.length; i++) {
+        const prev = new Date(sorted[i - 1] + "T00:00:00");
+        prev.setDate(prev.getDate() + 1);
+        if (toDateKey(prev) === sorted[i]) {
+          current++;
+          if (current > best) best = current;
+        } else {
+          current = 1;
+        }
+      }
+      return best;
+    }
+
     let habits = JSON.parse(localStorage.getItem("habits")) || [
       { id: 1, name: "Daily Coding", color: themeColors[0], dates: [] },
       { id: 2, name: "Read 20 mins", color: themeColors[1], dates: [] }
@@ -368,6 +406,30 @@
         const title = document.createElement("span");
         title.className = "card-title";
         title.textContent = habit.name;
+        title.title = "Click to rename";
+        title.addEventListener("click", () => {
+          const input = document.createElement("input");
+          input.className = "rename-input";
+          input.value = habit.name;
+          title.replaceWith(input);
+          input.focus();
+
+          function finishRename(save) {
+            const newName = input.value.trim();
+            if (save && newName) {
+              habit.name = newName;
+              saveHabits();
+            }
+            render();
+          }
+
+          input.addEventListener("blur", () => finishRename(true));
+          input.addEventListener("keydown", e => {
+            if (e.key === "Enter") finishRename(true);
+            if (e.key === "Escape") finishRename(false);
+          });
+        });
+
         titleGroup.append(colorDot, title);
 
         const delBtn = document.createElement("button");
@@ -418,9 +480,10 @@
         }
 
         const streak = getStreak(habit.dates);
+        const best = getBestStreak(habit.dates);
         const stats = document.createElement("div");
         stats.className = "stats";
-        stats.innerHTML = `Streak: <strong>${streak}</strong> day${streak === 1 ? "" : "s"} &bull; Total: <strong>${habit.dates.length}</strong>`;
+        stats.innerHTML = `Streak: <strong>${streak}d</strong> &bull; Best: <strong>${best}d</strong> &bull; Total: <strong>${habit.dates.length}</strong>`;
 
         card.append(header, grid, stats);
         habitsList.appendChild(card);
