@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Habit Grid</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      background: #0d1117;
+      color: #e6edf3;
+      margin: 0;
+      padding: 32px 16px;
+      display: flex;
+      justify-content: center;
+    }
+    .app {
+      width: 100%;
+      max-width: 680px;
+    }
+    h1 {
+      margin: 0 0 16px;
+      font-size: 24px;
+      text-align: center;
+    }
+    .add-bar {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 24px;
+    }
+    .add-bar input {
+      flex: 1;
+      padding: 10px 14px;
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 8px;
+      color: #e6edf3;
+      font-size: 15px;
+    }
+    .add-btn {
+      background: #238636;
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .add-btn:hover {
+      background: #2ea043;
+    }
+    .habits-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .card-title {
+      font-size: 16px;
+      font-weight: 600;
+    }
+    .delete-btn {
+      background: none;
+      border: none;
+      color: #8b949e;
+      font-size: 18px;
+      cursor: pointer;
+      padding: 0 4px;
+    }
+    .delete-btn:hover {
+      color: #f85149;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(7, 26px);
+      gap: 6px;
+      margin-bottom: 12px;
+      justify-content: center;
+    }
+    .day {
+      width: 26px;
+      height: 26px;
+      background: #21262d;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: transform 0.1s ease;
+    }
+    .day:hover {
+      transform: scale(1.1);
+    }
+    .day.today {
+      outline: 2px solid #58a6ff;
+      outline-offset: 1px;
+    }
+    .day.done {
+      background: #39d353;
+    }
+    .stats {
+      font-size: 13px;
+      color: #8b949e;
+      text-align: center;
+    }
+    .stats strong {
+      color: #e6edf3;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <h1>Habit Grid</h1>
+    <div class="add-bar">
+      <input id="newHabitInput" type="text" placeholder="Add a new habit (e.g., Read 20 mins)..." />
+      <button id="addBtn" class="add-btn">+ Add</button>
+    </div>
+    <div id="habitsList" class="habits-list"></div>
+  </div>
+
+  <script>
+    const habitsList = document.getElementById("habitsList");
+    const newHabitInput = document.getElementById("newHabitInput");
+    const addBtn = document.getElementById("addBtn");
+    const totalDays = 28;
+
+    function toDateKey(date) {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, "0");
+      const d = String(date.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+
+    function getStreak(dates) {
+      let streak = 0;
+      const checkDate = new Date();
+      if (!dates.includes(toDateKey(checkDate))) {
+        checkDate.setDate(checkDate.getDate() - 1);
+      }
+      while (dates.includes(toDateKey(checkDate))) {
+        streak++;
+        checkDate.setDate(checkDate.getDate() - 1);
+      }
+      return streak;
+    }
+
+    // Load saved habits, or start with 2 starter habits
+    let habits = JSON.parse(localStorage.getItem("habits")) || [
+      { id: 1, name: "Daily Coding", dates: [] },
+      { id: 2, name: "Read 20 mins", dates: [] }
+    ];
+
+    function saveHabits() {
+      localStorage.setItem("habits", JSON.stringify(habits));
+    }
+
+    function render() {
+      habitsList.innerHTML = "";
+
+      habits.forEach(habit => {
+        const card = document.createElement("div");
+        card.className = "card";
+
+        // Card header (name + delete button)
+        const header = document.createElement("div");
+        header.className = "card-header";
+
+        const title = document.createElement("span");
+        title.className = "card-title";
+        title.textContent = habit.name;
+
+        const delBtn = document.createElement("button");
+        delBtn.className = "delete-btn";
+        delBtn.textContent = "×";
+        delBtn.title = "Delete habit";
+        delBtn.addEventListener("click", () => {
+          habits = habits.filter(h => h.id !== habit.id);
+          saveHabits();
+          render();
+        });
+
+        header.append(title, delBtn);
+
+        // 28-day grid
+        const grid = document.createElement("div");
+        grid.className = "grid";
+
+        for (let daysAgo = totalDays - 1; daysAgo >= 0; daysAgo--) {
+          const date = new Date();
+          date.setDate(date.getDate() - daysAgo);
+          const dateKey = toDateKey(date);
+
+          const square = document.createElement("div");
+          square.className = "day";
+          square.title = date.toLocaleDateString(undefined, {
+            weekday: "short",
+            month: "short",
+            day: "numeric"
+          });
+
+          if (daysAgo === 0) square.classList.add("today");
+          if (habit.dates.includes(dateKey)) square.classList.add("done");
+
+          square.addEventListener("click", () => {
+            if (habit.dates.includes(dateKey)) {
+              habit.dates = habit.dates.filter(d => d !== dateKey);
+            } else {
+              habit.dates.push(dateKey);
+            }
+            saveHabits();
+            render();
+          });
+
+          grid.appendChild(square);
+        }
+
+        // Stats row
+        const streak = getStreak(habit.dates);
+        const stats = document.createElement("div");
+        stats.className = "stats";
+        stats.innerHTML = `Streak: <strong>${streak}</strong> day${streak === 1 ? "" : "s"} &bull; Total: <strong>${habit.dates.length}</strong>`;
+
+        card.append(header, grid, stats);
+        habitsList.appendChild(card);
+      });
+    }
+
+    function addHabit() {
+      const name = newHabitInput.value.trim();
+      if (!name) return;
+      habits.push({ id: Date.now(), name, dates: [] });
+      newHabitInput.value = "";
+      saveHabits();
+      render();
+    }
+
+    addBtn.addEventListener("click", addHabit);
+    newHabitInput.addEventListener("keydown", e => {
+      if (e.key === "Enter") addHabit();
+    });
+
+    render();
+  </script>
+</body>
+</html>
