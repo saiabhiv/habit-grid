@@ -2,7 +2,7 @@
 
 A minimalist, GitHub-inspired daily habit tracker that runs right in your browser—no account or setup required.
 
-**[Try the Live App](https://YOUR-USERNAME.github.io/habit-grid/)**
+**[Try the Live App](https://saiabhiv.github.io/habit-grid/)**
 
 ## Features
 - Track multiple habits with 28-day contribution grids
