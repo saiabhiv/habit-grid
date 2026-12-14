@@ -46,6 +46,7 @@
     .top-actions {
       display: flex;
       gap: 8px;
+      flex-wrap: wrap;
     }
     h1 {
       margin: 0;
@@ -82,7 +83,7 @@
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 12px 16px;
+      padding: 14px 16px;
       margin-bottom: 20px;
     }
     .progress-text {
@@ -107,6 +108,20 @@
       background: #39d353;
       border-radius: 999px;
       transition: width 0.25s ease;
+    }
+    .summary-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+      flex-wrap: wrap;
+    }
+    .summary-row strong {
+      color: var(--text);
     }
     .habits-list {
       display: grid;
@@ -225,6 +240,7 @@
       justify-content: center;
       gap: 10px;
       margin-top: 28px;
+      flex-wrap: wrap;
     }
     .secondary-btn {
       background: var(--card);
@@ -246,6 +262,7 @@
     <div class="top-bar">
       <h1>Habit Grid</h1>
       <div class="top-actions">
+        <button id="soundBtn" class="secondary-btn">🔊 Sound</button>
         <button id="viewBtn" class="secondary-btn">📅 12 Weeks</button>
         <button id="themeBtn" class="secondary-btn">☀️ Light</button>
       </div>
@@ -264,11 +281,16 @@
       <div class="progress-track">
         <div id="todayFill" class="progress-fill"></div>
       </div>
+      <div class="summary-row">
+        <span id="weekSummary">Last 7 Days: <strong>0</strong> (0%)</span>
+        <span id="monthSummary">Last 30 Days: <strong>0</strong> (0%)</span>
+      </div>
     </div>
 
     <div id="habitsList" class="habits-list"></div>
 
     <div class="backup-bar">
+      <button id="shareBtn" class="secondary-btn">📋 Share Progress</button>
       <button id="exportBtn" class="secondary-btn">Export Backup</button>
       <button id="importBtn" class="secondary-btn">Import Backup</button>
       <input id="importFile" type="file" accept=".json" hidden />
@@ -279,17 +301,65 @@
     const habitsList = document.getElementById("habitsList");
     const newHabitInput = document.getElementById("newHabitInput");
     const addBtn = document.getElementById("addBtn");
+    const shareBtn = document.getElementById("shareBtn");
     const exportBtn = document.getElementById("exportBtn");
     const importBtn = document.getElementById("importBtn");
     const importFile = document.getElementById("importFile");
     const themeBtn = document.getElementById("themeBtn");
     const viewBtn = document.getElementById("viewBtn");
+    const soundBtn = document.getElementById("soundBtn");
     const todayLabel = document.getElementById("todayLabel");
     const todayPercent = document.getElementById("todayPercent");
     const todayFill = document.getElementById("todayFill");
+    const weekSummary = document.getElementById("weekSummary");
+    const monthSummary = document.getElementById("monthSummary");
 
     const themeColors = ["#39d353", "#58a6ff", "#bc8cff", "#ffa657"];
     let totalDays = Number(localStorage.getItem("viewDays")) || 28;
+    let soundOn = localStorage.getItem("sound") !== "off";
+    let audioCtx = null;
+
+    function updateSoundButton() {
+      soundBtn.textContent = soundOn ? "🔊 Sound" : "🔇 Muted";
+    }
+
+    soundBtn.addEventListener("click", () => {
+      soundOn = !soundOn;
+      localStorage.setItem("sound", soundOn ? "on" : "off");
+      updateSoundButton();
+      if (soundOn) playTone("check");
+    });
+
+    function playTone(type) {
+      if (!soundOn) return;
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContext) return;
+      if (!audioCtx) audioCtx = new AudioContext();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+
+      const notes =
+        type === "allDone"
+          ? [523.25, 659.25, 783.99]
+          : type === "check"
+          ? [523.25, 659.25]
+          : [330, 260];
+
+      notes.forEach((freq, idx) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        const start = audioCtx.currentTime + idx * 0.06;
+
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0.08, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.14);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(start);
+        osc.stop(start + 0.14);
+      });
+    }
 
     function updateViewButton() {
       viewBtn.textContent = totalDays === 84 ? "📅 4 Weeks" : "📅 12 Weeks";
@@ -363,7 +433,25 @@
       localStorage.setItem("habits", JSON.stringify(habits));
     }
 
-    function updateTodayProgress() {
+    function countCheckIns(numDays) {
+      const validKeys = new Set();
+      for (let i = 0; i < numDays; i++) {
+        const d = new Date();
+        d.setDate(d.getDate() - i);
+        validKeys.add(toDateKey(d));
+      }
+      let hits = 0;
+      habits.forEach(h => {
+        h.dates.forEach(dateKey => {
+          if (validKeys.has(dateKey)) hits++;
+        });
+      });
+      const possible = habits.length * numDays;
+      const pct = possible === 0 ? 0 : Math.round((hits / possible) * 100);
+      return { hits, pct };
+    }
+
+    function updateSummary() {
       const todayKey = toDateKey(new Date());
       const total = habits.length;
       const done = habits.filter(h => h.dates.includes(todayKey)).length;
@@ -375,11 +463,16 @@
           : `Today's Progress: <strong>${done} / ${total}</strong>`;
       todayPercent.textContent = `${percent}%`;
       todayFill.style.width = `${percent}%`;
+
+      const week = countCheckIns(7);
+      const month = countCheckIns(30);
+      weekSummary.innerHTML = `Last 7 Days: <strong>${week.hits}</strong> check-ins (${week.pct}%)`;
+      monthSummary.innerHTML = `Last 30 Days: <strong>${month.hits}</strong> check-ins (${month.pct}%)`;
     }
 
     function render() {
       habitsList.innerHTML = "";
-      updateTodayProgress();
+      updateSummary();
 
       habits.forEach(habit => {
         const habitColor = habit.color || themeColors[0];
@@ -467,12 +560,24 @@
           }
 
           square.addEventListener("click", () => {
-            if (habit.dates.includes(dateKey)) {
-              habit.dates = habit.dates.filter(d => d !== dateKey);
-            } else {
+            const checking = !habit.dates.includes(dateKey);
+            if (checking) {
               habit.dates.push(dateKey);
+            } else {
+              habit.dates = habit.dates.filter(d => d !== dateKey);
             }
             saveHabits();
+
+            const todayKey = toDateKey(new Date());
+            const allDoneToday =
+              habits.length > 0 && habits.every(h => h.dates.includes(todayKey));
+
+            if (checking && dateKey === todayKey && allDoneToday) {
+              playTone("allDone");
+            } else {
+              playTone(checking ? "check" : "uncheck");
+            }
+
             render();
           });
 
@@ -497,8 +602,37 @@
       habits.push({ id: Date.now(), name, color, dates: [] });
       newHabitInput.value = "";
       saveHabits();
+      playTone("check");
       render();
     }
+
+    shareBtn.addEventListener("click", async () => {
+      const today = new Date();
+      const todayKey = toDateKey(today);
+      const dateLabel = today.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+      const done = habits.filter(h => h.dates.includes(todayKey)).length;
+      const pct = habits.length === 0 ? 0 : Math.round((done / habits.length) * 100);
+
+      const lines = [
+        `🟩 Habit Grid — ${dateLabel}`,
+        `Today: ${done}/${habits.length} (${pct}%)`,
+        ...habits.map(h => {
+          const icon = h.dates.includes(todayKey) ? "🟩" : "⬛";
+          return `${icon} ${h.name} (${getStreak(h.dates)}d streak)`;
+        })
+      ];
+
+      try {
+        await navigator.clipboard.writeText(lines.join("\n"));
+        shareBtn.textContent = "✅ Copied!";
+        playTone("check");
+        setTimeout(() => {
+          shareBtn.textContent = "📋 Share Progress";
+        }, 2000);
+      } catch {
+        alert(lines.join("\n"));
+      }
+    });
 
     exportBtn.addEventListener("click", () => {
       const blob = new Blob([JSON.stringify(habits, null, 2)], { type: "application/json" });
@@ -533,6 +667,7 @@
       if (e.key === "Enter") addHabit();
     });
 
+    updateSoundButton();
     updateViewButton();
     render();
   </script>
