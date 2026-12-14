@@ -5,23 +5,45 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Habit Grid</title>
   <style>
+    :root {
+      --bg: #0d1117;
+      --card: #161b22;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --empty: #21262d;
+    }
+    body.light {
+      --bg: #ffffff;
+      --card: #f6f8fa;
+      --border: #d0d7de;
+      --text: #1f2328;
+      --muted: #656d76;
+      --empty: #ebedf0;
+    }
     body {
       font-family: system-ui, sans-serif;
-      background: #0d1117;
-      color: #e6edf3;
+      background: var(--bg);
+      color: var(--text);
       margin: 0;
       padding: 32px 16px;
       display: flex;
       justify-content: center;
+      transition: background 0.2s ease, color 0.2s ease;
     }
     .app {
       width: 100%;
       max-width: 680px;
     }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
     h1 {
-      margin: 0 0 16px;
+      margin: 0;
       font-size: 24px;
-      text-align: center;
     }
     .add-bar {
       display: flex;
@@ -31,10 +53,10 @@
     .add-bar input {
       flex: 1;
       padding: 10px 14px;
-      background: #161b22;
-      border: 1px solid #30363d;
+      background: var(--card);
+      border: 1px solid var(--border);
       border-radius: 8px;
-      color: #e6edf3;
+      color: var(--text);
       font-size: 15px;
     }
     .add-btn {
@@ -56,8 +78,8 @@
       gap: 16px;
     }
     .card {
-      background: #161b22;
-      border: 1px solid #30363d;
+      background: var(--card);
+      border: 1px solid var(--border);
       border-radius: 12px;
       padding: 18px;
     }
@@ -67,6 +89,19 @@
       align-items: center;
       margin-bottom: 12px;
     }
+    .title-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .color-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      border: none;
+      cursor: pointer;
+      padding: 0;
+    }
     .card-title {
       font-size: 16px;
       font-weight: 600;
@@ -74,7 +109,7 @@
     .delete-btn {
       background: none;
       border: none;
-      color: #8b949e;
+      color: var(--muted);
       font-size: 18px;
       cursor: pointer;
       padding: 0 4px;
@@ -92,7 +127,7 @@
     .day {
       width: 26px;
       height: 26px;
-      background: #21262d;
+      background: var(--empty);
       border-radius: 4px;
       cursor: pointer;
       transition: transform 0.1s ease;
@@ -104,34 +139,80 @@
       outline: 2px solid #58a6ff;
       outline-offset: 1px;
     }
-    .day.done {
-      background: #39d353;
-    }
     .stats {
       font-size: 13px;
-      color: #8b949e;
+      color: var(--muted);
       text-align: center;
     }
     .stats strong {
-      color: #e6edf3;
+      color: var(--text);
+    }
+    .backup-bar {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      margin-top: 28px;
+    }
+    .secondary-btn {
+      background: var(--card);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 14px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .secondary-btn:hover {
+      color: var(--text);
+      border-color: var(--muted);
     }
   </style>
 </head>
 <body>
   <div class="app">
-    <h1>Habit Grid</h1>
+    <div class="top-bar">
+      <h1>Habit Grid</h1>
+      <button id="themeBtn" class="secondary-btn">☀️ Light</button>
+    </div>
+
     <div class="add-bar">
       <input id="newHabitInput" type="text" placeholder="Add a new habit (e.g., Read 20 mins)..." />
       <button id="addBtn" class="add-btn">+ Add</button>
     </div>
+
     <div id="habitsList" class="habits-list"></div>
+
+    <div class="backup-bar">
+      <button id="exportBtn" class="secondary-btn">Export Backup</button>
+      <button id="importBtn" class="secondary-btn">Import Backup</button>
+      <input id="importFile" type="file" accept=".json" hidden />
+    </div>
   </div>
 
   <script>
     const habitsList = document.getElementById("habitsList");
     const newHabitInput = document.getElementById("newHabitInput");
     const addBtn = document.getElementById("addBtn");
+    const exportBtn = document.getElementById("exportBtn");
+    const importBtn = document.getElementById("importBtn");
+    const importFile = document.getElementById("importFile");
+    const themeBtn = document.getElementById("themeBtn");
+
     const totalDays = 28;
+    const themeColors = ["#39d353", "#58a6ff", "#bc8cff", "#ffa657"];
+
+    // Restore saved Light/Dark theme
+    if (localStorage.getItem("theme") === "light") {
+      document.body.classList.add("light");
+      themeBtn.textContent = "🌙 Dark";
+    }
+
+    themeBtn.addEventListener("click", () => {
+      document.body.classList.toggle("light");
+      const isLight = document.body.classList.contains("light");
+      localStorage.setItem("theme", isLight ? "light" : "dark");
+      themeBtn.textContent = isLight ? "🌙 Dark" : "☀️ Light";
+    });
 
     function toDateKey(date) {
       const y = date.getFullYear();
@@ -153,10 +234,9 @@
       return streak;
     }
 
-    // Load saved habits, or start with 2 starter habits
     let habits = JSON.parse(localStorage.getItem("habits")) || [
-      { id: 1, name: "Daily Coding", dates: [] },
-      { id: 2, name: "Read 20 mins", dates: [] }
+      { id: 1, name: "Daily Coding", color: themeColors[0], dates: [] },
+      { id: 2, name: "Read 20 mins", color: themeColors[1], dates: [] }
     ];
 
     function saveHabits() {
@@ -167,16 +247,31 @@
       habitsList.innerHTML = "";
 
       habits.forEach(habit => {
+        const habitColor = habit.color || themeColors[0];
         const card = document.createElement("div");
         card.className = "card";
 
-        // Card header (name + delete button)
         const header = document.createElement("div");
         header.className = "card-header";
+
+        const titleGroup = document.createElement("div");
+        titleGroup.className = "title-group";
+
+        const colorDot = document.createElement("button");
+        colorDot.className = "color-dot";
+        colorDot.style.background = habitColor;
+        colorDot.title = "Click to change color";
+        colorDot.addEventListener("click", () => {
+          const nextIndex = (themeColors.indexOf(habitColor) + 1) % themeColors.length;
+          habit.color = themeColors[nextIndex];
+          saveHabits();
+          render();
+        });
 
         const title = document.createElement("span");
         title.className = "card-title";
         title.textContent = habit.name;
+        titleGroup.append(colorDot, title);
 
         const delBtn = document.createElement("button");
         delBtn.className = "delete-btn";
@@ -188,9 +283,8 @@
           render();
         });
 
-        header.append(title, delBtn);
+        header.append(titleGroup, delBtn);
 
-        // 28-day grid
         const grid = document.createElement("div");
         grid.className = "grid";
 
@@ -208,7 +302,9 @@
           });
 
           if (daysAgo === 0) square.classList.add("today");
-          if (habit.dates.includes(dateKey)) square.classList.add("done");
+          if (habit.dates.includes(dateKey)) {
+            square.style.background = habitColor;
+          }
 
           square.addEventListener("click", () => {
             if (habit.dates.includes(dateKey)) {
@@ -223,7 +319,6 @@
           grid.appendChild(square);
         }
 
-        // Stats row
         const streak = getStreak(habit.dates);
         const stats = document.createElement("div");
         stats.className = "stats";
@@ -237,11 +332,40 @@
     function addHabit() {
       const name = newHabitInput.value.trim();
       if (!name) return;
-      habits.push({ id: Date.now(), name, dates: [] });
+      const color = themeColors[habits.length % themeColors.length];
+      habits.push({ id: Date.now(), name, color, dates: [] });
       newHabitInput.value = "";
       saveHabits();
       render();
     }
+
+    exportBtn.addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(habits, null, 2)], { type: "application/json" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = "habit-grid-backup.json";
+      link.click();
+    });
+
+    importBtn.addEventListener("click", () => importFile.click());
+    importFile.addEventListener("change", () => {
+      const file = importFile.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const imported = JSON.parse(reader.result);
+          if (Array.isArray(imported)) {
+            habits = imported;
+            saveHabits();
+            render();
+          }
+        } catch {
+          alert("Could not read that backup file.");
+        }
+      };
+      reader.readAsText(file);
+    });
 
     addBtn.addEventListener("click", addHabit);
     newHabitInput.addEventListener("keydown", e => {
